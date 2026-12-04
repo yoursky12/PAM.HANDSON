@@ -14,10 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.ServerResponseException
+import io.ktor.util.network.UnresolvedAddressException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 
 // Hands-on 2: Repository Pattern & Loading State
 // Bungkus fetchUsers() (dari Handson1KtorClient.kt) di balik sebuah Repository,
@@ -28,10 +33,19 @@ class UserRepository {
     suspend fun getUsers(): List<RemoteUser> = fetchUsers()
 }
 
-sealed class UiState {
-    data object Loading : UiState()
-    data class Success(val users: List<RemoteUser>) : UiState()
-    data class Error(val message: String) : UiState()
+sealed interface UiState {
+    data object Loading : UiState
+    data class Success(val users: List<RemoteUser>) : UiState
+    data class Error(val message: String) : UiState
+}
+
+fun pesanUntuk(e: Throwable): String = when (e) {
+    is UnresolvedAddressException -> "Tidak ada koneksi internet atau alamat server tidak ditemukan."
+    is HttpRequestTimeoutException -> "Koneksi timeout. Silakan coba lagi."
+    is ClientRequestException -> "Permintaan gagal (${e.response.status.value})."
+    is ServerResponseException -> "Server sedang bermasalah (${e.response.status.value})."
+    is SerializationException -> "Gagal memproses data JSON dari server."
+    else -> e.message ?: "Terjadi kesalahan yang tidak diketahui."
 }
 
 class UserListStateHolder(
@@ -46,7 +60,7 @@ class UserListStateHolder(
             val users = repository.getUsers()
             _state.value = UiState.Success(users)
         } catch (e: Exception) {
-            _state.value = UiState.Error(e.message ?: "Terjadi kesalahan")
+            _state.value = UiState.Error(pesanUntuk(e))
         }
     }
 }
